@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "v0-mcp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "v0-mcp-server"
+      ],
+      "env": {
+        "V0_API_KEY": "v1:NA7ZNQhsPTfBqrylhlu9PJre:vcp_2BG9UGLwEuGKaICG7xaFKJHKwfifl5wNT96bZ8LmL16qDoo9Wj2v9p2m"
+      }
+    }
+  }
+}
