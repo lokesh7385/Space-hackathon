@@ -43,6 +43,15 @@ from collision_evasion import plan_emergency_evasion, CONJUNCTION_THRESHOLD_KM
 from propulsion import apply_maneuver_with_fuel, FuelExhaustionError
 from visualization import app as fastapi_app, set_shared_state, get_dt
 
+# -- CORS (allow Vercel frontend to call Render backend) --
+from fastapi.middleware.cors import CORSMiddleware
+fastapi_app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],          # tighten to your Vercel URL in production
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 # ---------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------
