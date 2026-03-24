@@ -53,11 +53,13 @@ def load_ground_stations(csv_path: str = "ground_stations.csv"
             lat = float(row["Lat"])
             lon = float(row["Lon"])
             alt = float(row["Alt"])
+            min_elev = float(row.get("MinElev", 5.0))
             ecef = geodetic_to_ecef(lat, lon, alt)
             stations[name] = {
                 "lat": lat,
                 "lon": lon,
                 "alt_km": alt,
+                "min_elev": min_elev,
                 "ecef": ecef,
             }
     return stations
@@ -96,10 +98,10 @@ def check_visibility(
     """
     R = get_eci_to_ecef_matrix(timestamp)
     sat_ecef = R @ sat_pos_eci
-    sin_threshold = np.sin(MIN_ELEVATION_DEG * DEG2RAD)
 
     visible = []
     for name, info in stations.items():
+        sin_threshold = np.sin(info["min_elev"] * DEG2RAD)
         gs_ecef = info["ecef"]
         delta_r = sat_ecef - gs_ecef
         delta_norm = np.linalg.norm(delta_r)
@@ -164,12 +166,12 @@ def get_connectivity_map(
     """
     conn = {}
     R = get_eci_to_ecef_matrix(timestamp)
-    sin_threshold = np.sin(MIN_ELEVATION_DEG * DEG2RAD)
 
     for sid, state in satellites.items():
         sat_ecef = R @ state[:3]
         visible = []
         for name, info in stations.items():
+            sin_threshold = np.sin(info["min_elev"] * DEG2RAD)
             gs_ecef = info["ecef"]
             delta_r = sat_ecef - gs_ecef
             delta_norm = np.linalg.norm(delta_r)

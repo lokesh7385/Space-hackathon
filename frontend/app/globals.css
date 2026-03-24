@@ -3,88 +3,97 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Cyberpunk Dark Theme - Orbital Insight */
 :root {
-  /* NASA-modern dark space theme */
-  --background: oklch(0.08 0.01 240);
-  --foreground: oklch(0.95 0 0);
-  --card: oklch(0.12 0.015 240 / 0.7);
-  --card-foreground: oklch(0.95 0 0);
-  --popover: oklch(0.1 0.01 240 / 0.9);
-  --popover-foreground: oklch(0.95 0 0);
-  --primary: oklch(0.7 0.2 195);
-  --primary-foreground: oklch(0.08 0.01 240);
-  --secondary: oklch(0.2 0.02 240);
-  --secondary-foreground: oklch(0.95 0 0);
-  --muted: oklch(0.18 0.015 240);
-  --muted-foreground: oklch(0.6 0.02 240);
-  --accent: oklch(0.65 0.25 145);
-  --accent-foreground: oklch(0.08 0.01 240);
-  --destructive: oklch(0.6 0.25 25);
-  --destructive-foreground: oklch(0.95 0 0);
-  --border: oklch(0.25 0.03 240 / 0.5);
-  --input: oklch(0.15 0.02 240);
-  --ring: oklch(0.7 0.2 195);
-  
-  /* Custom neon colors for satellites */
-  --neon-cyan: oklch(0.8 0.2 195);
-  --neon-green: oklch(0.75 0.25 145);
-  --neon-orange: oklch(0.75 0.2 60);
-  --warning-red: oklch(0.6 0.25 25);
-  
-  --chart-1: oklch(0.7 0.2 195);
-  --chart-2: oklch(0.75 0.25 145);
-  --chart-3: oklch(0.75 0.2 60);
-  --chart-4: oklch(0.6 0.25 25);
-  --chart-5: oklch(0.65 0.2 280);
+  /* Core palette: Deep space black, Cyan, Debris red, Blackout gray */
+  --background: #0a0a0f;
+  --foreground: #e0e0e0;
+  --card: rgba(20, 20, 30, 0.7);
+  --card-foreground: #e0e0e0;
+  --popover: rgba(20, 20, 30, 0.9);
+  --popover-foreground: #e0e0e0;
+  --primary: #00E5FF;
+  --primary-foreground: #0a0a0f;
+  --secondary: #1a1a2e;
+  --secondary-foreground: #e0e0e0;
+  --muted: #1a1a2e;
+  --muted-foreground: #6b7280;
+  --accent: #00E5FF;
+  --accent-foreground: #0a0a0f;
+  --destructive: #FF3D00;
+  --destructive-foreground: #ffffff;
+  --border: rgba(0, 229, 255, 0.2);
+  --input: rgba(20, 20, 30, 0.8);
+  --ring: #00E5FF;
+  --chart-1: #00E5FF;
+  --chart-2: #FF3D00;
+  --chart-3: #424242;
+  --chart-4: #00b8d4;
+  --chart-5: #ff6e40;
   --radius: 0.5rem;
-  --sidebar: oklch(0.1 0.015 240 / 0.8);
-  --sidebar-foreground: oklch(0.95 0 0);
-  --sidebar-primary: oklch(0.7 0.2 195);
-  --sidebar-primary-foreground: oklch(0.08 0.01 240);
-  --sidebar-accent: oklch(0.18 0.02 240);
-  --sidebar-accent-foreground: oklch(0.95 0 0);
-  --sidebar-border: oklch(0.25 0.03 240 / 0.5);
-  --sidebar-ring: oklch(0.7 0.2 195);
+  
+  /* Custom cyberpunk tokens */
+  --cyan: #00E5FF;
+  --debris: #FF3D00;
+  --blackout: #424242;
+  --glass: rgba(20, 20, 30, 0.6);
+  --glass-border: rgba(0, 229, 255, 0.15);
+  --glow-cyan: 0 0 20px rgba(0, 229, 255, 0.4);
+  --glow-red: 0 0 20px rgba(255, 61, 0, 0.4);
+  
+  --sidebar: rgba(15, 15, 25, 0.8);
+  --sidebar-foreground: #e0e0e0;
+  --sidebar-primary: #00E5FF;
+  --sidebar-primary-foreground: #0a0a0f;
+  --sidebar-accent: rgba(0, 229, 255, 0.1);
+  --sidebar-accent-foreground: #00E5FF;
+  --sidebar-border: rgba(0, 229, 255, 0.2);
+  --sidebar-ring: #00E5FF;
 }
 
 .dark {
-  --background: oklch(0.08 0.01 240);
-  --foreground: oklch(0.95 0 0);
-  --card: oklch(0.12 0.015 240 / 0.7);
-  --card-foreground: oklch(0.95 0 0);
-  --popover: oklch(0.1 0.01 240 / 0.9);
-  --popover-foreground: oklch(0.95 0 0);
-  --primary: oklch(0.7 0.2 195);
-  --primary-foreground: oklch(0.08 0.01 240);
-  --secondary: oklch(0.2 0.02 240);
-  --secondary-foreground: oklch(0.95 0 0);
-  --muted: oklch(0.18 0.015 240);
-  --muted-foreground: oklch(0.6 0.02 240);
-  --accent: oklch(0.65 0.25 145);
-  --accent-foreground: oklch(0.08 0.01 240);
-  --destructive: oklch(0.6 0.25 25);
-  --destructive-foreground: oklch(0.95 0 0);
-  --border: oklch(0.25 0.03 240 / 0.5);
-  --input: oklch(0.15 0.02 240);
-  --ring: oklch(0.7 0.2 195);
-  --chart-1: oklch(0.7 0.2 195);
-  --chart-2: oklch(0.75 0.25 145);
-  --chart-3: oklch(0.75 0.2 60);
-  --chart-4: oklch(0.6 0.25 25);
-  --chart-5: oklch(0.65 0.2 280);
-  --sidebar: oklch(0.1 0.015 240 / 0.8);
-  --sidebar-foreground: oklch(0.95 0 0);
-  --sidebar-primary: oklch(0.7 0.2 195);
-  --sidebar-primary-foreground: oklch(0.08 0.01 240);
-  --sidebar-accent: oklch(0.18 0.02 240);
-  --sidebar-accent-foreground: oklch(0.95 0 0);
-  --sidebar-border: oklch(0.25 0.03 240 / 0.5);
-  --sidebar-ring: oklch(0.7 0.2 195);
+  --background: #0a0a0f;
+  --foreground: #e0e0e0;
+  --card: rgba(20, 20, 30, 0.7);
+  --card-foreground: #e0e0e0;
+  --popover: rgba(20, 20, 30, 0.9);
+  --popover-foreground: #e0e0e0;
+  --primary: #00E5FF;
+  --primary-foreground: #0a0a0f;
+  --secondary: #1a1a2e;
+  --secondary-foreground: #e0e0e0;
+  --muted: #1a1a2e;
+  --muted-foreground: #6b7280;
+  --accent: #00E5FF;
+  --accent-foreground: #0a0a0f;
+  --destructive: #FF3D00;
+  --destructive-foreground: #ffffff;
+  --border: rgba(0, 229, 255, 0.2);
+  --input: rgba(20, 20, 30, 0.8);
+  --ring: #00E5FF;
+  --chart-1: #00E5FF;
+  --chart-2: #FF3D00;
+  --chart-3: #424242;
+  --chart-4: #00b8d4;
+  --chart-5: #ff6e40;
+  --sidebar: rgba(15, 15, 25, 0.8);
+  --sidebar-foreground: #e0e0e0;
+  --sidebar-primary: #00E5FF;
+  --sidebar-primary-foreground: #0a0a0f;
+  --sidebar-accent: rgba(0, 229, 255, 0.1);
+  --sidebar-accent-foreground: #00E5FF;
+  --sidebar-border: rgba(0, 229, 255, 0.2);
+  --sidebar-ring: #00E5FF;
 }
 
 @theme inline {
-  --font-sans: 'Geist', 'Geist Fallback';
-  --font-mono: 'Geist Mono', 'Geist Mono Fallback';
+  --font-sans: 'JetBrains Mono', monospace;
+  --font-mono: 'JetBrains Mono', monospace;
+  --color-cyan: var(--cyan);
+  --color-debris: var(--debris);
+  --color-blackout: var(--blackout);
+  --color-glass: var(--glass);
+  --color-glass-border: var(--glass-border);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -109,10 +118,6 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
-  --color-neon-cyan: var(--neon-cyan);
-  --color-neon-green: var(--neon-green);
-  --color-neon-orange: var(--neon-orange);
-  --color-warning-red: var(--warning-red);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -136,60 +141,58 @@
   }
 }
 
-/* Custom animations for the dashboard */
+/* Glassmorphism utility classes */
+.glass {
+  background: var(--glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border);
+}
+
+.glow-cyan {
+  box-shadow: var(--glow-cyan);
+}
+
+.glow-red {
+  box-shadow: var(--glow-red);
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(20, 20, 30, 0.5);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 229, 255, 0.3);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 229, 255, 0.5);
+}
+
+/* Pulse animation for live indicators */
 @keyframes pulse-glow {
   0%, 100% {
     opacity: 1;
-    box-shadow: 0 0 20px rgba(255, 59, 48, 0.6), 0 0 40px rgba(255, 59, 48, 0.4);
+    box-shadow: 0 0 10px var(--cyan);
   }
   50% {
-    opacity: 0.8;
-    box-shadow: 0 0 30px rgba(255, 59, 48, 0.8), 0 0 60px rgba(255, 59, 48, 0.6);
-  }
-}
-
-@keyframes data-stream {
-  0% {
-    opacity: 0.5;
-  }
-  50% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0.5;
-  }
-}
-
-@keyframes orbit-glow {
-  0%, 100% {
-    filter: drop-shadow(0 0 8px currentColor);
-  }
-  50% {
-    filter: drop-shadow(0 0 16px currentColor);
+    opacity: 0.7;
+    box-shadow: 0 0 20px var(--cyan);
   }
 }
 
 .animate-pulse-glow {
-  animation: pulse-glow 1.5s ease-in-out infinite;
+  animation: pulse-glow 2s ease-in-out infinite;
 }
 
-.animate-data-stream {
-  animation: data-stream 2s ease-in-out infinite;
-}
-
-.animate-orbit-glow {
-  animation: orbit-glow 2s ease-in-out infinite;
-}
-
-/* Glassmorphism utilities */
-.glass {
-  background: rgba(15, 23, 42, 0.7);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(56, 189, 248, 0.2);
-}
-
-.glass-dark {
-  background: rgba(8, 12, 25, 0.85);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(56, 189, 248, 0.15);
+/* Base text glow */
+.glows {
+  text-shadow: 0 0 8px currentColor, 0 0 16px currentColor;
 }

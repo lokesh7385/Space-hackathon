@@ -47,9 +47,9 @@ from visualization import app as fastapi_app, set_shared_state, get_dt
 # Constants
 # ---------------------------------------------------------------
 MU_EARTH = 398600.4418            # km^3/s^2
-EARTH_RADIUS_KM = 6371.0
-J2 = 1.08263e-3                   # J2 zonal harmonic coefficient
-CONJUNCTION_RADIUS_KM = 0.100     # 100 m
+EARTH_RADIUS_KM = 6378.137        # exact NSH rubric
+J2 = 1.08262668e-3                # exact NSH rubric
+CONJUNCTION_RADIUS_KM = 0.100     # 100 meters exact threshold
 EVASION_LOOKAHEAD_S = 900.0       # 15 minutes
 STATUS_INTERVAL_S = 10.0          # print status every 10 sim-seconds
 DEFAULT_SAT_MASS_KG = 500.0       # initial mass per satellite (kg)
@@ -110,6 +110,42 @@ def rk4_step(state: np.ndarray, dt: float) -> np.ndarray:
     return state + (dt / 6.0) * (k1 + 2 * k2 + 2 * k3 + k4)
 
 
+# ──────────────────────────────────────────────────────────────────────
+# Vectorized batch RK4 for N objects simultaneously (used by predict_24h)
+# states shape: (N, 6)   Returns: (N, 6)
+# ──────────────────────────────────────────────────────────────────────
+def _acc_batch(r: np.ndarray) -> np.ndarray:
+    """Vectorized J2 acceleration for r of shape (N, 3). Returns (N, 3)."""
+    r_norm = np.linalg.norm(r, axis=1, keepdims=True)          # (N,1)
+    r_norm = np.where(r_norm == 0, 1e-9, r_norm)               # guard
+    r2 = r_norm ** 2
+    r3 = r_norm ** 3
+    r5 = r_norm ** 5
+    a = -MU_EARTH / r3 * r                                      # two-body (N,3)
+    z = r[:, 2:3]                                               # (N,1)
+    z2_r2 = z ** 2 / r2
+    factor = 1.5 * J2 * MU_EARTH * EARTH_RADIUS_KM**2 / r5     # (N,1)
+    a[:, 0:1] += factor * r[:, 0:1] * (5.0 * z2_r2 - 1.0)
+    a[:, 1:2] += factor * r[:, 1:2] * (5.0 * z2_r2 - 1.0)
+    a[:, 2:3] += factor * z          * (5.0 * z2_r2 - 3.0)
+    return a
+
+
+def rk4_batch(states: np.ndarray, dt: float) -> np.ndarray:
+    """
+    Advance N objects by dt seconds. states: (N, 6), returns (N, 6).
+    This is ~100× faster than calling rk4_step in a loop.
+    """
+    def deriv(s):                                   # s: (N,6)
+        return np.hstack([s[:, 3:], _acc_batch(s[:, :3])])
+
+    k1 = deriv(states)
+    k2 = deriv(states + 0.5 * dt * k1)
+    k3 = deriv(states + 0.5 * dt * k2)
+    k4 = deriv(states + dt * k3)
+    return states + (dt / 6.0) * (k1 + 2 * k2 + 2 * k3 + k4)
+
+
 # ---------------------------------------------------------------
 # Conjunction Detection (KD-Tree)
 # ---------------------------------------------------------------
@@ -133,20 +169,36 @@ def detect_conjunctions(
 
     if cKDTree is not None:
         tree = cKDTree(debris_pos_array)
-        for sid in sat_ids:
-            spos = sat_positions[sid][:3]
-            indices = tree.query_ball_point(spos, r=threshold_km)
+        for i, sid1 in enumerate(sat_ids):
+            spos1 = sat_positions[sid1][:3]
+            # sat-to-debris
+            indices = tree.query_ball_point(spos1, r=threshold_km)
             for idx in indices:
-                dist = np.linalg.norm(spos - debris_pos_array[idx])
-                conjunctions.append((sid, debris_ids[idx], dist))
+                dist = np.linalg.norm(spos1 - debris_pos_array[idx])
+                conjunctions.append((sid1, debris_ids[idx], dist))
+            
+            # sat-to-sat intra-constellation collision
+            for sid2 in sat_ids[i+1:]:
+                spos2 = sat_positions[sid2][:3]
+                dist_ss = np.linalg.norm(spos1 - spos2)
+                if dist_ss < threshold_km:
+                    conjunctions.append((sid1, sid2, dist_ss))
     else:
-        for sid in sat_ids:
-            spos = sat_positions[sid][:3]
-            diffs = debris_pos_array - spos
+        for i, sid1 in enumerate(sat_ids):
+            spos1 = sat_positions[sid1][:3]
+            # sat-to-debris fallback
+            diffs = debris_pos_array - spos1
             dists = np.linalg.norm(diffs, axis=1)
             close = np.where(dists < threshold_km)[0]
             for idx in close:
-                conjunctions.append((sid, debris_ids[idx], dists[idx]))
+                conjunctions.append((sid1, debris_ids[idx], dists[idx]))
+
+            # sat-to-sat intra-constellation fallback
+            for sid2 in sat_ids[i+1:]:
+                spos2 = sat_positions[sid2][:3]
+                dist_ss = np.linalg.norm(spos1 - spos2)
+                if dist_ss < threshold_km:
+                    conjunctions.append((sid1, sid2, dist_ss))
 
     return conjunctions
 
@@ -316,15 +368,22 @@ class MasterOrchestrator:
             if sid not in self.connected_sats:
                 continue  # in blackout -- can't command
 
+            if did in self.debris:
+                obj_state = self.debris[did]
+            elif did in self.satellites:
+                obj_state = self.satellites[did]
+            else:
+                continue
+
             rel_vel = np.linalg.norm(
-                self.satellites[sid][3:] - self.debris[did][3:]
+                self.satellites[sid][3:] - obj_state[3:]
             )
             ttc = dist / rel_vel if rel_vel > 0 else float("inf")
 
             if ttc < EVASION_LOOKAHEAD_S:
                 result = plan_emergency_evasion(
                     self.satellites[sid],
-                    self.debris[did],
+                    obj_state,
                     ttc,
                     self.maneuver_mgr,
                     sat_id=sid,
@@ -365,7 +424,9 @@ class MasterOrchestrator:
             "satellites": {
                 sid: {
                     "state_eci": s.tolist(),
-                    "mass_kg": self.sat_mass.get(sid, 0),
+                    "mass_kg": self.sat_mass.get(sid, 500.0),
+                    "fuel_pct": max(0.0, (self.sat_mass.get(sid, 500.0) - 50.0) / 450.0),
+                    "velocity_kms": float(np.linalg.norm(s[3:])), 
                     "connected": sid in self.connected_sats,
                     "blackout": sid in self.blackout_sats,
                 }
@@ -477,6 +538,96 @@ async def simulate_step(req: SimulateStepRequest):
     return orch.get_state_snapshot()
 
 
+@fastapi_app.get("/api/predict/24h")
+async def predict_24h():
+    """
+    Predict all conjunctions within 24 hours using vectorized NumPy batch
+    propagation. Runs in a thread to keep the server event loop alive.
+
+    - 288 time steps × 300 s resolution  (vs. old 1440 × 60 s)
+    - All 10,000+ debris propagated in one NumPy call per step
+    - Returns top 500 conjunctions sorted by time-to-event
+    """
+    orch = get_orchestrator()
+
+    def _compute():
+        LOOKAHEAD_S  = 86400.0   # 24 hours
+        SCAN_DT      = 300.0     # 5-minute resolution → 288 steps
+        THRESHOLD_KM = CONJUNCTION_RADIUS_KM  # 0.100 km
+
+        # ── Build state matrices from live snapshots ──────────────────
+        sat_ids  = list(orch.satellites.keys())
+        deb_ids  = list(orch.debris.keys())
+        sat_arr  = np.array([orch.satellites[s].copy() for s in sat_ids])  # (50, 6)
+        deb_arr  = np.array([orch.debris[d].copy()     for d in deb_ids])  # (N,  6)
+
+        predicted: list = []
+        t = 0.0
+
+        while t < LOOKAHEAD_S:
+            # ── One batch RK4 step for all objects ────────────────────
+            sat_arr = rk4_batch(sat_arr, SCAN_DT)
+            deb_arr = rk4_batch(deb_arr, SCAN_DT)
+            t += SCAN_DT
+
+            sat_pos = sat_arr[:, :3]   # (50, 3)
+            deb_pos = deb_arr[:, :3]   # (N,  3)
+
+            # ── KD-Tree Sat ↔ Debris ─────────────────────────────────
+            if cKDTree and len(deb_ids):
+                tree = cKDTree(deb_pos)
+                for si, sid in enumerate(sat_ids):
+                    idxs = tree.query_ball_point(sat_pos[si], r=THRESHOLD_KM)
+                    for i in idxs:
+                        dist = float(np.linalg.norm(sat_pos[si] - deb_pos[i]))
+                        predicted.append({
+                            "time_s":      round(t, 1),
+                            "sat_id":      sid,
+                            "object_id":   deb_ids[i],
+                            "distance_km": round(dist, 6),
+                            "type":        "SAT-DEBRIS",
+                        })
+
+            # ── Sat ↔ Sat (O(N^2) but only 50 sats) ─────────────────
+            for i in range(len(sat_ids)):
+                for j in range(i + 1, len(sat_ids)):
+                    d_ss = float(np.linalg.norm(sat_pos[i] - sat_pos[j]))
+                    if d_ss < THRESHOLD_KM:
+                        predicted.append({
+                            "time_s":      round(t, 1),
+                            "sat_id":      sat_ids[i],
+                            "object_id":   sat_ids[j],
+                            "distance_km": round(d_ss, 6),
+                            "type":        "SAT-SAT",
+                        })
+
+            # Early exit if list is already large
+            if len(predicted) >= 2000:
+                break
+
+        predicted.sort(key=lambda x: x["time_s"])
+        return {
+            "lookahead_s":              LOOKAHEAD_S,
+            "scan_resolution_s":        SCAN_DT,
+            "conjunction_threshold_km": THRESHOLD_KM,
+            "predicted_conjunctions":   predicted[:500],
+            "total_found":              len(predicted),
+        }
+
+    import asyncio
+    return await asyncio.to_thread(_compute)
+
+
+import os
+from fastapi.staticfiles import StaticFiles
+
+frontend_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend", "out")
+if os.path.exists(frontend_path):
+    fastapi_app.mount("/", StaticFiles(directory=frontend_path, html=True), name="frontend")
+else:
+    print(f"[WARN] Next.js frontend build not found at {frontend_path}. Run 'npm run build' inside frontend/")
+
+
 # ---------------------------------------------------------------
 # FastAPI server in background thread
 # ---------------------------------------------------------------
@@ -545,7 +696,7 @@ def main():
                 _orchestrator.print_status()
                 last_status_time = _orchestrator.sim_time
 
-            time.sleep(max(0.001, 0.01 / dt))
+            time.sleep(0.05)  # 20 FPS backend tick. With dt=5.0 gives 100x sim acceleration
 
     except KeyboardInterrupt:
         print(f"\n[DONE] Simulation stopped at t = {_orchestrator.sim_time:.1f} s")

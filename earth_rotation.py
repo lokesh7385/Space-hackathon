@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 # Constants
 # ──────────────────────────────────────────────────────────────
 J2000_EPOCH = datetime(2000, 1, 1, 12, 0, 0, tzinfo=timezone.utc)  # J2000.0
-EARTH_RADIUS_KM = 6371.0        # mean Earth radius (km)
+EARTH_RADIUS_KM = 6378.137      # exact NSH rubric
 DEG2RAD = np.pi / 180.0
 RAD2DEG = 180.0 / np.pi
 MIN_ELEVATION_DEG = 5.0          # visibility threshold

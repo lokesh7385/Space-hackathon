@@ -35,7 +35,7 @@ _shared_state = {
     "satellites": {},    # sat_id → (6,) state vector
     "debris": {},        # debris_id → (6,) state vector
     "sim_time": 0.0,
-    "dt": 1.0,           # simulation timestep (seconds)
+    "dt": 10.0,          # exact NSH rubric timestep (seconds)
 }
 
 
@@ -93,29 +93,42 @@ def _filter_debris_near_constellation(
     return [(debris_ids[i], debris[debris_ids[i]]) for i in np.where(mask)[0]]
 
 
+import math
+
 def build_snapshot_bytes(satellites: dict, debris: dict) -> bytes:
     """
     Serialize to a flattened Float32 array:
-        [id1, x1, y1, z1, id2, x2, y2, z2, ...]
+        [id1, lat1, lon1, alt1, id2, lat2, lon2, alt2, ...]
 
     Satellite IDs are encoded as negative floats (-1, -2, …) so the
     frontend can distinguish them from debris (positive IDs).
     """
     records = []
+    EARTH_RADIUS_KM = 6371.0
+
+    def get_lat_lon_alt(state):
+        x, y, z = state[0], state[1], state[2]
+        r = math.sqrt(x*x + y*y + z*z)
+        if r == 0: return 0.0, 0.0, 0.0
+        alt = r - EARTH_RADIUS_KM
+        lat = math.asin(z / r) * (180 / math.pi)
+        lon = math.atan2(y, x) * (180 / math.pi)
+        return lat, lon, alt
 
     # Satellites — use negative ids
     for i, (sid, state) in enumerate(satellites.items(), start=1):
-        records.extend([-float(i), state[0], state[1], state[2]])
+        lat, lon, alt = get_lat_lon_alt(state)
+        records.extend([-float(i), lat, lon, alt])
 
-    # Filtered debris
-    nearby = _filter_debris_near_constellation(satellites, debris)
-    for did, state in nearby:
+    # All debris
+    for did, state in debris.items():
         # debris ID might be string — hash to a positive float
         try:
             numeric_id = float(did)
         except (ValueError, TypeError):
             numeric_id = float(abs(hash(did)) % 1_000_000)
-        records.extend([numeric_id, state[0], state[1], state[2]])
+        lat, lon, alt = get_lat_lon_alt(state)
+        records.extend([numeric_id, lat, lon, alt])
 
     arr = np.array(records, dtype=np.float32)
     return arr.tobytes()
@@ -169,21 +182,9 @@ async def status():
     }
 
 
-# ── Serve frontend ──────────────────────────────────────────
-FRONTEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend")
-
-
-@app.get("/")
-async def serve_frontend():
-    """Serve the Three.js frontend at the root URL."""
-    return FileResponse(os.path.join(FRONTEND_DIR, "index.html"))
-
-
-# Mount frontend dir for any additional static assets
-if os.path.isdir(FRONTEND_DIR):
-    app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
-
-
+# ──────────────────────────────────────────────────────────────
+# We now serve the NextJS Static export directly from main.py
+# ──────────────────────────────────────────────────────────────
 # ──────────────────────────────────────────────────────────────
 # Self-test
 # ──────────────────────────────────────────────────────────────

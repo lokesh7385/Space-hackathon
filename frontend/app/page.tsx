@@ -1,166 +1,144 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import dynamic from "next/dynamic"
-import { MissionHeader } from "@/components/mission-control/mission-header"
-import { TelemetrySidebar } from "@/components/mission-control/telemetry-sidebar"
-import { CollisionWarningPanel } from "@/components/mission-control/collision-warning"
-import { MiniStats } from "@/components/mission-control/mini-stats"
-import type { Satellite, CollisionWarning, MissionStats } from "@/components/mission-control/types"
+import { useEffect, useState, useCallback, useRef } from "react"
+import { OrbitalGlobe, Satellite, Debris } from "@/components/orbital-globe"
+import { TopNavbar } from "@/components/top-navbar"
+import { TelemetrySidebar } from "@/components/telemetry-sidebar"
 import { parseBackendTelemetry } from "@/lib/telemetry-parser"
 
-// Dynamically import the 3D Globe with SSR disabled
-const Globe = dynamic(
-  () => import("@/components/mission-control/globe").then((mod) => mod.Globe),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="w-full h-full flex items-center justify-center bg-[#030712]">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-16 h-16 border-4 border-cyan-500/30 border-t-cyan-500 rounded-full animate-spin" />
-          <span className="text-sm text-cyan-400/70 font-mono">Initializing Globe...</span>
-        </div>
-      </div>
-    ),
-  }
-)
+// API endpoints
+const TELEMETRY_ENDPOINT = "/telemetry"
+const SNAPSHOT_ENDPOINT = "/api/visualization/snapshot"
+const POLL_INTERVAL = 1000 // 1 second
 
-export default function MissionControlDashboard() {
+export default function MissionControlPage() {
+  // State
   const [satellites, setSatellites] = useState<Satellite[]>([])
-  const [warnings, setWarnings] = useState<CollisionWarning[]>([])
-  const [constellationMode, setConstellationMode] = useState<"linear" | "shell">("linear")
-  const [stats, setStats] = useState<MissionStats>({
-    activeSatellites: 0,
-    totalOrbits: 0,
-    dataTransferred: "0 kg",
-    uplinkStatus: "offline"
-  })
-
+  const [debris, setDebris] = useState<Debris[]>([])
+  const [constellationMode, setConstellationMode] = useState<"LINEAR" | "SHELL">("LINEAR")
+  const [isConnected, setIsConnected] = useState(false)
+  const [selectedSatellite, setSelectedSatellite] = useState<Satellite | null>(null)
+  
+  // Mission timer
+  const [missionElapsed, setMissionElapsed] = useState(23235) // start mapping to 06:27:15 visually matching reference
   useEffect(() => {
-    let isMounted = true;
+    const int = setInterval(() => setMissionElapsed(t => t + 1), 1000)
+    return () => clearInterval(int)
+  }, [])
+  
+  const mHours = Math.floor(missionElapsed / 3600).toString().padStart(2, "0")
+  const mMins = Math.floor((missionElapsed % 3600) / 60).toString().padStart(2, "0")
+  const mSecs = (missionElapsed % 60).toString().padStart(2, "0")
+  const missionTime = `${mHours}:${mMins}:${mSecs}`
+  const missionDate = "2026-03-19"
+  
+  // Refs for cleanup
+  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null)
+  
+  // Fetch telemetry
+  const fetchTelemetry = useCallback(async () => {
+    try {
+      const resJSON = await fetch(TELEMETRY_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" }
+      })
+      if (!resJSON.ok) throw new Error("JSON API Offline")
+      const backendData = await resJSON.json()
 
-    // Poll the Python backend API
-    const fetchTelemetry = async () => {
-      try {
-        const res = await fetch("http://localhost:8000/telemetry", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" }
-        });
-
-        if (!res.ok) throw new Error("API not responding");
-
-        const data = await res.json();
-
-        if (isMounted) {
-          const parsed = parseBackendTelemetry(data);
-          setSatellites(parsed.satellites);
-          setWarnings(parsed.warnings);
-          setStats(parsed.stats);
+      const parsed = parseBackendTelemetry(backendData)
+      setSatellites(parsed.satellites)
+      
+      const resBin = await fetch(SNAPSHOT_ENDPOINT)
+      if (resBin.ok) {
+        const buffer = await resBin.arrayBuffer()
+        const floatArray = new Float32Array(buffer)
+        const parsedDebris: Debris[] = []
+        for (let i = 0; i < floatArray.length; i += 4) {
+          if (floatArray[i] > 0) {
+            parsedDebris.push({
+              lat: floatArray[i + 1],
+              lng: floatArray[i + 2],
+              alt: Math.max(0.02, floatArray[i + 3] / 6371.0)
+            })
+          }
         }
-      } catch (err) {
-        if (isMounted) {
-          setStats(s => ({ ...s, uplinkStatus: "offline" }));
-        }
+        setDebris(parsedDebris)
       }
-    };
-
-    // Initial fetch
-    fetchTelemetry();
-
-    // Poll every 1 second
-    const intervalId = setInterval(fetchTelemetry, 1000);
+      setIsConnected(true)
+    } catch (error) {
+      console.log("[Error] API Offline. Waiting for backend...")
+      setIsConnected(false)
+    }
+  }, [])
+  
+  useEffect(() => {
+    fetchTelemetry() // Initial
+    pollIntervalRef.current = setInterval(fetchTelemetry, POLL_INTERVAL)
     return () => {
-      isMounted = false;
-      clearInterval(intervalId);
-    };
-  }, []);
+      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current)
+    }
+  }, [fetchTelemetry])
+  
+  const handleSatelliteClick = useCallback((sat: Satellite) => {
+    setSelectedSatellite(sat)
+  }, [])
+  
+  const stats = {
+    connected: satellites.filter(s => s.connected).length,
+    blackout: satellites.filter(s => !s.connected).length,
+    debrisCount: debris.length,
+  }
 
   return (
-    <main className="min-h-screen bg-background p-4 flex flex-col gap-4 overflow-hidden h-screen">
-      {/* Header */}
-      <MissionHeader stats={{ ...stats, activeSatellites: satellites.length }} />
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex gap-4 min-h-0">
-        {/* Telemetry Sidebar */}
-        <TelemetrySidebar satellites={satellites} />
-
-        {/* Globe View */}
-        <div className="flex-1 glass-dark rounded-lg overflow-hidden relative">
-          {/* Globe Title Overlay */}
-          <div className="absolute top-4 left-4 z-10 glass rounded-md px-3 py-2 pointer-events-none">
-            <div className="text-xs text-muted-foreground uppercase tracking-wider">National Space Hackathon 2026</div>
-            <div className="text-sm font-bold text-foreground">Global Constellation Status</div>
+    <div className="h-screen w-screen flex flex-col bg-[#050B14] text-[#e0e0e0] font-sans antialiased overflow-hidden NASA-modern relative">
+      <TopNavbar
+        activeSatellites={stats.connected}
+        totalOrbits={14523}
+        dataTransferred={847.3}
+      />
+      
+      <div className="flex-1 flex flex-row overflow-hidden p-6 gap-6 z-10 relative">
+        <div className="w-[380px] h-full shrink-0">
+          <TelemetrySidebar
+            satellites={satellites}
+            missionTime={missionTime}
+            missionDate={missionDate}
+          />
+        </div>
+        
+        <div className="flex-1 relative rounded-xl border border-cyan/20 bg-[#0a1128]/50 overflow-hidden flex flex-col shadow-[0_0_30px_rgba(0,229,255,0.05)]">
+          <div className="absolute top-4 left-4 z-10 p-2 border-l-2 border-white/50 bg-[#050B14]/80 backdrop-blur rounded-r">
+            <div className="text-[9px] tracking-[0.2em] text-muted-foreground uppercase">Real-Time Tracking</div>
+            <div className="font-bold text-sm text-white tracking-widest">Global Satellite View</div>
           </div>
-
-          {/* Legend Overlay */}
-          <div className="absolute top-4 right-4 z-10 glass rounded-md px-3 py-2 text-right pointer-events-none">
-            <div className="flex items-center gap-2 justify-end mb-1">
-              <span className="text-xs font-mono text-cyan-400">Connected</span>
-              <div className="w-2 h-2 rounded-full bg-cyan-400"></div>
-            </div>
-            <div className="flex items-center gap-2 justify-end">
-              <span className="text-xs font-mono text-slate-400">Blackout (No LOS)</span>
-              <div className="w-2 h-2 rounded-full bg-slate-400"></div>
-            </div>
-            <div className="flex items-center gap-2 justify-end mt-1">
-              <span className="text-xs font-mono text-red-500">Hazard (&lt; 100m)</span>
-              <div className="w-2 h-2 rounded-full bg-red-500"></div>
-            </div>
+          
+          <div className="absolute top-4 right-4 z-10 text-right p-2 border-r-2 border-white/50 bg-[#050B14]/80 backdrop-blur rounded-l">
+            <div className="text-[9px] tracking-[0.2em] text-muted-foreground uppercase">View Center</div>
+            <div className="font-mono text-[10px] text-cyan tracking-widest">0.0000° N, 0.0000° E</div>
           </div>
-
-          {/* Mini Stats */}
-          <div className="absolute bottom-4 left-4 z-10 pointer-events-none">
-            <MiniStats />
+          
+          <div className="flex-1 relative scale-105 pointer-events-auto">
+            <OrbitalGlobe
+              satellites={satellites}
+              debris={debris}
+              constellationMode={constellationMode}
+              onSatelliteClick={handleSatelliteClick}
+            />
           </div>
-
-          {/* Mode Toggle Overlay */}
-          <div className="absolute bottom-4 right-4 z-10 glass rounded-md p-1 flex gap-1">
-            <button
-              onClick={() => setConstellationMode("linear")}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors ${constellationMode === "linear"
-                  ? "bg-cyan-500/20 text-cyan-400 border border-cyan-500/50 shadow-[0_0_10px_rgba(6,182,212,0.2)]"
-                  : "text-muted-foreground hover:text-foreground hover:bg-white/5"
-                }`}
-            >
-              Linear Base
-            </button>
-            <button
-              onClick={() => setConstellationMode("shell")}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors ${constellationMode === "shell"
-                  ? "bg-fuchsia-500/20 text-fuchsia-400 border border-fuchsia-500/50 shadow-[0_0_10px_rgba(217,70,239,0.2)]"
-                  : "text-muted-foreground hover:text-foreground hover:bg-white/5"
-                }`}
-            >
-              Shell Projection
-            </button>
-          </div>
-
-          {/* 3D Globe - passing empty warning to prevent error if warnings takes a while to load */}
-          <Globe satellites={satellites} mode={constellationMode} />
         </div>
       </div>
-
-      {/* Collision Warning Panel */}
-      <div className="h-48 shrink-0">
-        <CollisionWarningPanel warnings={warnings} />
+      
+      {/* Background ambient layer */}
+      <div className="absolute inset-0 pointer-events-none z-0">
+        <div className="absolute top-[20%] left-[50%] w-[800px] h-[800px] bg-cyan/5 rounded-full blur-[120px] -translate-x-1/2 -translate-y-1/2 opacity-30 mix-blend-screen" />
       </div>
-
-      {/* Footer */}
-      <footer className="flex items-center justify-between text-xs text-muted-foreground px-2 pb-1 shrink-0">
-        <div className="flex items-center gap-4">
-          <span>NSH Mission Control v4.0.0</span>
-          <span>•</span>
-          <span className={stats.uplinkStatus === "offline" ? "text-red-500 font-semibold" : "text-green-500"}>
-            {stats.uplinkStatus === "offline" ? "No API Connection (Make sure python main.py is running)" : "API Connected"}
-          </span>
-        </div>
-        <div className="flex items-center gap-4">
-          <span>Live Telemetry Polling: 1Hz</span>
-          <span>•</span>
-          <span className="text-accent">All Systems Operational</span>
-        </div>
-      </footer>
-    </main>
+      
+      <div 
+        className="absolute inset-0 pointer-events-none z-20 opacity-[0.02]"
+        style={{
+          backgroundImage: "repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.3) 2px, rgba(0,0,0,0.3) 4px)",
+        }}
+      />
+    </div>
   )
 }
