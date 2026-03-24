@@ -6,9 +6,11 @@ import { TopNavbar } from "@/components/top-navbar"
 import { TelemetrySidebar } from "@/components/telemetry-sidebar"
 import { parseBackendTelemetry } from "@/lib/telemetry-parser"
 
-// API endpoints
-const TELEMETRY_ENDPOINT = "/telemetry"
-const SNAPSHOT_ENDPOINT = "/api/visualization/snapshot"
+// API endpoints — NEXT_PUBLIC_API_URL is empty locally (relative paths work)
+// and set to the Railway backend URL in Vercel's environment variables
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || ""
+const TELEMETRY_ENDPOINT = `${API_BASE}/telemetry`
+const SNAPSHOT_ENDPOINT = `${API_BASE}/api/visualization/snapshot`
 const POLL_INTERVAL = 1000 // 1 second
 
 export default function MissionControlPage() {
